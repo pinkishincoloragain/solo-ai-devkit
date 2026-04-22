@@ -1,0 +1,54 @@
+# GitHub Actions labeler — 변경된 파일 경로 기반으로 라벨 자동 부착
+# actions/labeler@v5 와 함께 사용
+
+web:
+  - changed-files:
+    - any-glob-to-any-file:
+      - "apps/web/**"
+      - "templates/vite-only/**"
+      - "templates/monorepo/apps/web/**"
+
+api:
+  - changed-files:
+    - any-glob-to-any-file:
+      - "apps/api/**"
+      - "templates/fastapi-only/**"
+      - "templates/monorepo/apps/api/**"
+
+shared:
+  - changed-files:
+    - any-glob-to-any-file:
+      - "packages/**"
+      - "templates/monorepo/packages/**"
+
+e2e:
+  - changed-files:
+    - any-glob-to-any-file:
+      - "e2e/**"
+      - "templates/monorepo/e2e/**"
+
+infra:
+  - changed-files:
+    - any-glob-to-any-file:
+      - "infra/**"
+      - "docker-compose*.yml"
+      - ".github/workflows/**"
+      - "Dockerfile"
+      - "**/Dockerfile"
+
+docs:
+  - changed-files:
+    - any-glob-to-any-file:
+      - "docs/**"
+      - "*.md"
+      - "**/*.md"
+
+chore:
+  - changed-files:
+    - any-glob-to-any-file:
+      - ".github/**"
+      - "scripts/**"
+      - "Makefile"
+      - "*.toml"
+      - "*.json"
+      - "pnpm-workspace.yaml"

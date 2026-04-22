@@ -1,0 +1,120 @@
+name: Daily Digest
+
+on:
+  # 매일 오전 9시 KST (00:00 UTC)
+  schedule:
+    - cron: "0 0 * * 1-5"
+  # 수동 실행 가능
+  workflow_dispatch:
+
+jobs:
+  digest:
+    name: Post daily PR/issue summary
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate digest
+        id: digest
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const now = new Date();
+            const since = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+
+            // 오픈 PR 목록
+            const { data: prs } = await github.rest.pulls.list({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 50,
+            });
+
+            const ready = prs.filter(p => !p.draft);
+            const drafts = prs.filter(p => p.draft);
+            const stale = ready.filter(p =>
+              (now - new Date(p.updated_at)) > 72 * 60 * 60 * 1000
+            );
+
+            // 오픈 이슈 (PR 제외)
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const openIssues = issues.filter(i => !i.pull_request);
+            const prodIncidents = openIssues.filter(i =>
+              i.labels.some(l => l.name === 'prod' || l.name === 'incident')
+            );
+
+            // 최근 24h 병합된 PR
+            const { data: closed } = await github.rest.pulls.list({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'closed',
+              sort: 'updated',
+              direction: 'desc',
+              per_page: 20,
+            });
+            const merged = closed.filter(p => p.merged_at && p.merged_at > since);
+
+            // 이슈 본문 구성
+            const lines = [
+              `## 📊 Daily Digest — ${now.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}`,
+              '',
+              `| | Count |`,
+              `|---|---|`,
+              `| 🎯 Ready for review | ${ready.length} |`,
+              `| 🚧 In-flight (drafts) | ${drafts.length} |`,
+              `| ⏰ Stale >3d | ${stale.length} |`,
+              `| ✅ Merged (24h) | ${merged.length} |`,
+              `| 📋 Open issues | ${openIssues.length} |`,
+              `| 🚨 Prod incidents | ${prodIncidents.length} |`,
+              '',
+            ];
+
+            if (ready.length > 0) {
+              lines.push('### 🎯 Needs your decision');
+              ready.slice(0, 10).forEach(pr => {
+                const staleMark = stale.find(s => s.number === pr.number) ? ' ⏰' : '';
+                lines.push(`- [#${pr.number}](${pr.html_url}) ${pr.title} — @${pr.user.login}${staleMark}`);
+              });
+              lines.push('');
+            }
+
+            if (prodIncidents.length > 0) {
+              lines.push('### 🚨 Open incidents');
+              prodIncidents.forEach(i => {
+                lines.push(`- [#${i.number}](${i.html_url}) ${i.title}`);
+              });
+              lines.push('');
+            }
+
+            if (merged.length > 0) {
+              lines.push('### ✅ Merged yesterday');
+              merged.slice(0, 10).forEach(pr => {
+                lines.push(`- [#${pr.number}](${pr.html_url}) ${pr.title}`);
+              });
+            }
+
+            core.setOutput('body', lines.join('\n'));
+            core.setOutput('has_content', String(ready.length + prodIncidents.length > 0));
+
+      - name: Create digest issue
+        if: steps.digest.outputs.has_content == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const today = new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' });
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `📊 Daily Digest — ${today}`,
+              body: `${{ steps.digest.outputs.body }}`,
+              labels: ['digest'],
+            });

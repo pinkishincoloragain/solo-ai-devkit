@@ -1,0 +1,62 @@
+# 로컬 개발 환경 — `docker compose up` 한 번으로 전체 스택 기동
+# 프로덕션 배포에는 사용하지 말 것 (Dockerfile 개별 빌드 사용)
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d appdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://appuser:apppassword@db:5432/appdb
+      DEBUG: "true"
+      CORS_ORIGINS: '["http://localhost:5173"]'
+      # SECRET_KEY는 .env 파일에서 오버라이드 권장
+      SECRET_KEY: local-dev-secret-change-in-production
+    volumes:
+      # 코드 변경 시 컨테이너 재빌드 없이 반영 (uvicorn --reload와 함께)
+      - ./apps/api/src:/app/src
+      - ./apps/api/alembic:/app/alembic
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "
+        uv run alembic upgrade head &&
+        uv run uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
+      "
+
+  # web은 로컬에서 pnpm dev로 실행하는 것이 HMR 속도상 권장
+  # 컨테이너로 실행해야 할 경우 아래 주석 해제
+  # web:
+  #   build:
+  #     context: ./apps/web
+  #     dockerfile: Dockerfile
+  #   ports:
+  #     - "5173:5173"
+  #   environment:
+  #     VITE_API_URL: http://localhost:8000
+  #   depends_on:
+  #     - api
+
+volumes:
+  postgres_data:

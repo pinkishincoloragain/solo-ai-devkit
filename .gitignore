@@ -1,0 +1,48 @@
+# ── Node ──────────────────────────────────────────
+node_modules/
+dist/
+.next/
+out/
+build/
+.turbo/
+*.tsbuildinfo
+
+# ── Python ────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+*.so
+
+# ── 환경 변수 — 절대 커밋 금지 ───────────────────
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# ── IDE ───────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ── 테스트 / 커버리지 ────────────────────────────
+coverage/
+.coverage
+htmlcov/
+playwright-report/
+test-results/
+
+# ── 빌드 아티팩트 ─────────────────────────────────
+*.log
+*.pid
+.cache/
+tmp/

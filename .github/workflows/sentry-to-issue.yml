@@ -1,0 +1,74 @@
+name: Sentry Alert → GitHub Issue
+
+on:
+  # Sentry webhook을 repository_dispatch로 수신
+  # Sentry에서 설정: Project Settings > Integrations > Webhooks
+  # URL: https://api.github.com/repos/{owner}/{repo}/dispatches
+  # Payload: { "event_type": "sentry-alert", "client_payload": { ... } }
+  repository_dispatch:
+    types: [sentry-alert]
+
+  # 테스트용 수동 트리거
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Error title (test)"
+        default: "[TEST] Unhandled exception in /api/users"
+      url:
+        description: "Sentry issue URL (test)"
+        default: "https://sentry.io/issues/test"
+      environment:
+        description: "Environment"
+        default: "production"
+
+jobs:
+  create-issue:
+    name: Create GitHub issue from Sentry alert
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            // repository_dispatch 또는 workflow_dispatch 모두 처리
+            const payload = context.payload.client_payload ?? {};
+            const inputs = context.payload.inputs ?? {};
+
+            const title = payload.title || inputs.title || 'Sentry alert';
+            const sentryUrl = payload.url || inputs.url || '';
+            const env = payload.environment || inputs.environment || 'production';
+            const culprit = payload.culprit || '';
+            const count = payload.times_seen || 1;
+
+            const isProd = env === 'production';
+            const labels = ['fix', 'needs-triage'];
+            if (isProd) labels.push('prod');
+
+            const body = [
+              `## 🚨 Sentry 에러 자동 생성`,
+              '',
+              `**환경:** \`${env}\``,
+              `**발생 횟수:** ${count}`,
+              culprit ? `**Culprit:** \`${culprit}\`` : '',
+              sentryUrl ? `**Sentry 링크:** ${sentryUrl}` : '',
+              '',
+              '## Acceptance criteria',
+              '- [ ] 에러 원인 파악',
+              '- [ ] 수정 후 Sentry에서 에러 소멸 확인',
+              '- [ ] 회귀 테스트 추가',
+              '',
+              '## Notes',
+              '<!-- 조사 중 발견한 내용을 여기 기록 -->',
+            ].filter(Boolean).join('\n');
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `[${env.toUpperCase()}] ${title}`,
+              body,
+              labels,
+            });
+
+            console.log(`Issue created for: ${title}`);
